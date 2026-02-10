@@ -3,601 +3,566 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Multiplayer Text World</title>
-    <script src="https://cdn.jsdelivr.net/npm/gun/gun.js"></script>
+    <title>TextSpace - Collaborative Canvas</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
     <style>
         * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
         }
-
-        body {
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            overflow: hidden;
-            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
-            height: 100vh;
-        }
-
-        #toolbar {
-            position: fixed;
-            top: 20px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(20px);
-            padding: 15px 25px;
-            border-radius: 20px;
-            display: flex;
-            gap: 15px;
-            align-items: center;
-            z-index: 1000;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-        }
-
-        .tool-group {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .tool-group label {
-            color: #fff;
-            font-size: 12px;
-            opacity: 0.7;
-        }
-
-        input[type="color"] {
-            width: 40px;
-            height: 40px;
-            border: none;
-            border-radius: 10px;
-            cursor: pointer;
-            background: none;
-        }
-
-        input[type="range"] {
-            width: 80px;
-            accent-color: #6c63ff;
-        }
-
-        select, button {
-            padding: 10px 15px;
-            border: none;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.15);
-            color: white;
-            cursor: pointer;
-            font-size: 14px;
-            transition: all 0.3s;
-        }
-
-        select:hover, button:hover {
-            background: rgba(255, 255, 255, 0.25);
-        }
-
-        button.active {
-            background: #6c63ff;
-        }
-
-        #canvas {
-            width: 100%;
-            height: 100%;
-            position: relative;
-            cursor: crosshair;
-        }
-
+        
         .text-item {
             position: absolute;
             cursor: move;
-            padding: 5px 10px;
-            border-radius: 5px;
-            transition: transform 0.1s;
             user-select: none;
-            max-width: 300px;
-            word-wrap: break-word;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
         }
-
+        
         .text-item:hover {
-            transform: scale(1.05);
-            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
+            transform: scale(1.02);
         }
-
-        .text-item .delete-btn {
-            position: absolute;
-            top: -10px;
-            right: -10px;
-            width: 24px;
-            height: 24px;
-            background: #ff4757;
-            border: none;
-            border-radius: 50%;
-            color: white;
-            cursor: pointer;
-            display: none;
-            font-size: 14px;
-            line-height: 24px;
-            text-align: center;
+        
+        .text-item.dragging {
+            z-index: 1000;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.15);
         }
-
-        .text-item:hover .delete-btn {
-            display: block;
+        
+        .text-item.other-user {
+            cursor: default;
         }
-
-        .cursor {
-            position: absolute;
-            pointer-events: none;
-            z-index: 999;
-            transition: all 0.1s ease-out;
-        }
-
-        .cursor-pointer {
-            width: 20px;
-            height: 20px;
-            border-radius: 50%;
-            border: 3px solid;
-        }
-
-        .cursor-name {
-            margin-left: 25px;
-            margin-top: -5px;
-            padding: 3px 8px;
-            border-radius: 10px;
-            font-size: 11px;
-            color: white;
-            white-space: nowrap;
-        }
-
-        #text-input-modal {
-            display: none;
-            position: fixed;
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            background: rgba(30, 30, 60, 0.95);
+        
+        .glass {
+            background: rgba(255, 255, 255, 0.85);
             backdrop-filter: blur(20px);
-            padding: 30px;
-            border-radius: 20px;
-            z-index: 2000;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            -webkit-backdrop-filter: blur(20px);
         }
-
-        #text-input-modal input {
-            width: 300px;
-            padding: 15px;
-            border: 2px solid rgba(255, 255, 255, 0.2);
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.1);
-            color: white;
-            font-size: 16px;
-            outline: none;
+        
+        .input-field {
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            transition: all 0.2s ease;
         }
-
-        #text-input-modal input:focus {
-            border-color: #6c63ff;
+        
+        .input-field:focus {
+            background: white;
+            border-color: rgba(0, 0, 0, 0.3);
+            box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.05);
         }
-
-        #text-input-modal button {
-            margin-top: 15px;
-            width: 100%;
-            padding: 12px;
-            background: #6c63ff;
+        
+        .btn {
+            transition: all 0.2s ease;
         }
-
-        #user-count {
-            position: fixed;
-            bottom: 20px;
-            right: 20px;
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(20px);
-            padding: 15px 20px;
-            border-radius: 15px;
-            color: white;
-            font-size: 14px;
-            border: 1px solid rgba(255, 255, 255, 0.2);
+        
+        .btn:hover {
+            transform: translateY(-1px);
         }
-
-        #instructions {
-            position: fixed;
-            bottom: 20px;
-            left: 20px;
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(20px);
-            padding: 15px 20px;
-            border-radius: 15px;
-            color: white;
-            font-size: 13px;
-            border: 1px solid rgba(255, 255, 255, 0.2);
-            max-width: 250px;
+        
+        .btn:active {
+            transform: translateY(0);
         }
-
-        #instructions h3 {
-            margin-bottom: 10px;
-            color: #6c63ff;
+        
+        #canvas {
+            background-image: radial-gradient(circle, #e5e5e5 1px, transparent 1px);
+            background-size: 24px 24px;
         }
-
+        
         .online-dot {
-            display: inline-block;
-            width: 10px;
-            height: 10px;
-            background: #2ecc71;
-            border-radius: 50%;
-            margin-right: 8px;
             animation: pulse 2s infinite;
         }
-
+        
         @keyframes pulse {
             0%, 100% { opacity: 1; }
             50% { opacity: 0.5; }
         }
-
-        #room-info {
-            position: fixed;
-            top: 90px;
-            left: 50%;
-            transform: translateX(-50%);
-            background: rgba(108, 99, 255, 0.3);
-            padding: 8px 20px;
-            border-radius: 20px;
-            color: white;
-            font-size: 12px;
-            z-index: 1000;
+        
+        .color-option {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            border: 2px solid transparent;
+        }
+        
+        .color-option:hover {
+            transform: scale(1.1);
+        }
+        
+        .color-option.selected {
+            border-color: black;
+            box-shadow: 0 0 0 2px white, 0 0 0 4px black;
         }
     </style>
 </head>
-<body>
-    <div id="toolbar">
-        <div class="tool-group">
-            <label>Color</label>
-            <input type="color" id="text-color" value="#ffffff">
+<body class="bg-white text-black overflow-hidden h-screen">
+    <!-- Header -->
+    <header class="fixed top-0 left-0 right-0 z-50 glass border-b border-black/10">
+        <div class="flex items-center justify-between px-6 py-4">
+            <div class="flex items-center gap-3">
+                <div class="w-8 h-8 bg-black rounded-lg flex items-center justify-center">
+                    <span class="text-white text-sm font-semibold">T</span>
+                </div>
+                <h1 class="text-xl font-semibold tracking-tight">TextSpace</h1>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-2 text-sm text-black/60">
+                    <span class="online-dot w-2 h-2 bg-green-500 rounded-full"></span>
+                    <span id="userCount">1</span> online
+                </div>
+                <button onclick="clearMyTexts()" class="btn px-4 py-2 text-sm font-medium text-black/70 hover:text-black hover:bg-black/5 rounded-full">
+                    Clear Mine
+                </button>
+                <button onclick="openHelp()" class="btn w-9 h-9 flex items-center justify-center rounded-full hover:bg-black/5">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                </button>
+            </div>
         </div>
-        <div class="tool-group">
-            <label>Size</label>
-            <input type="range" id="text-size" min="12" max="72" value="24">
+    </header>
+
+    <!-- Canvas -->
+    <div id="canvas" class="w-full h-full pt-16 cursor-crosshair" onclick="handleCanvasClick(event)">
+    </div>
+
+    <!-- Text Input Modal -->
+    <div id="inputModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/20 backdrop-blur-sm">
+        <div class="glass rounded-2xl p-6 w-96 shadow-2xl border border-black/10">
+            <h2 class="text-lg font-semibold mb-4">Add Text</h2>
+            
+            <textarea id="textInput" 
+                class="input-field w-full px-4 py-3 rounded-xl text-base resize-none outline-none mb-4" 
+                rows="3" 
+                placeholder="Type your message..."
+                maxlength="200"></textarea>
+            
+            <div class="mb-4">
+                <label class="text-sm font-medium text-black/60 mb-2 block">Color</label>
+                <div class="flex gap-2 flex-wrap">
+                    <div onclick="setColor('#000000')" class="color-option selected" style="background: #000000;" data-color="#000000"></div>
+                    <div onclick="setColor('#6B7280')" class="color-option" style="background: #6B7280;" data-color="#6B7280"></div>
+                    <div onclick="setColor('#EF4444')" class="color-option" style="background: #EF4444;" data-color="#EF4444"></div>
+                    <div onclick="setColor('#F97316')" class="color-option" style="background: #F97316;" data-color="#F97316"></div>
+                    <div onclick="setColor('#EAB308')" class="color-option" style="background: #EAB308;" data-color="#EAB308"></div>
+                    <div onclick="setColor('#22C55E')" class="color-option" style="background: #22C55E;" data-color="#22C55E"></div>
+                    <div onclick="setColor('#3B82F6')" class="color-option" style="background: #3B82F6;" data-color="#3B82F6"></div>
+                    <div onclick="setColor('#8B5CF6')" class="color-option" style="background: #8B5CF6;" data-color="#8B5CF6"></div>
+                    <div onclick="setColor('#EC4899')" class="color-option" style="background: #EC4899;" data-color="#EC4899"></div>
+                </div>
+            </div>
+            
+            <div class="mb-4">
+                <label class="text-sm font-medium text-black/60 mb-2 block">Size</label>
+                <div class="flex gap-2">
+                    <button onclick="setSize('sm')" class="size-btn px-4 py-2 rounded-lg text-sm font-medium bg-black/5 hover:bg-black/10" data-size="sm">Small</button>
+                    <button onclick="setSize('md')" class="size-btn px-4 py-2 rounded-lg text-sm font-medium bg-black text-white" data-size="md">Medium</button>
+                    <button onclick="setSize('lg')" class="size-btn px-4 py-2 rounded-lg text-sm font-medium bg-black/5 hover:bg-black/10" data-size="lg">Large</button>
+                </div>
+            </div>
+            
+            <div class="mb-4">
+                <label class="text-sm font-medium text-black/60 mb-2 block">Style</label>
+                <div class="flex gap-2">
+                    <button onclick="setStyle('normal')" class="style-btn px-4 py-2 rounded-lg text-sm font-medium bg-black text-white" data-style="normal">Normal</button>
+                    <button onclick="setStyle('bold')" class="style-btn px-4 py-2 rounded-lg text-sm font-medium bg-black/5 hover:bg-black/10 font-bold" data-style="bold">Bold</button>
+                    <button onclick="setStyle('italic')" class="style-btn px-4 py-2 rounded-lg text-sm font-medium bg-black/5 hover:bg-black/10 italic" data-style="italic">Italic</button>
+                </div>
+            </div>
+            
+            <div class="flex gap-3">
+                <button onclick="closeModal()" class="btn flex-1 px-4 py-3 rounded-xl text-base font-medium bg-black/5 hover:bg-black/10">
+                    Cancel
+                </button>
+                <button onclick="submitText()" class="btn flex-1 px-4 py-3 rounded-xl text-base font-medium bg-black text-white hover:bg-black/80">
+                    Place Text
+                </button>
+            </div>
         </div>
-        <div class="tool-group">
-            <select id="font-family">
-                <option value="Arial">Arial</option>
-                <option value="Georgia">Georgia</option>
-                <option value="Courier New">Courier</option>
-                <option value="Comic Sans MS">Comic Sans</option>
-                <option value="Impact">Impact</option>
-                <option value="Verdana">Verdana</option>
-            </select>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="helpModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/20 backdrop-blur-sm">
+        <div class="glass rounded-2xl p-6 w-96 shadow-2xl border border-black/10">
+            <h2 class="text-lg font-semibold mb-4">How to use</h2>
+            <div class="space-y-3 text-sm text-black/70 mb-6">
+                <p>👆 <strong class="text-black">Click anywhere</strong> on the canvas to place text</p>
+                <p>✋ <strong class="text-black">Drag</strong> your texts to move them</p>
+                <p>🗑️ <strong class="text-black">Double-click</strong> your text to delete it</p>
+                <p>👥 <strong class="text-black">Everyone</strong> sees texts in real-time</p>
+                <p>🎨 <strong class="text-black">Customize</strong> color, size and style</p>
+            </div>
+            <button onclick="closeHelp()" class="btn w-full px-4 py-3 rounded-xl text-base font-medium bg-black text-white hover:bg-black/80">
+                Got it
+            </button>
         </div>
-        <button id="bold-btn" onclick="toggleBold()">B</button>
-        <button id="italic-btn" onclick="toggleItalic()"><i>I</i></button>
-        <button onclick="clearAll()">🗑️ Clear All</button>
     </div>
 
-    <div id="room-info">
-        Room: <span id="room-name">global</span> | 
-        <input type="text" id="room-input" placeholder="Enter room name" style="width: 100px; padding: 3px 8px; border-radius: 5px; border: none; font-size: 11px;">
-        <button onclick="changeRoom()" style="padding: 3px 10px; font-size: 11px;">Join</button>
-    </div>
-
-    <div id="canvas"></div>
-
-    <div id="text-input-modal">
-        <input type="text" id="text-input" placeholder="Enter your text..." maxlength="200">
-        <button onclick="submitText()">Add Text ✨</button>
-    </div>
-
-    <div id="instructions">
-        <h3>📝 How to Use</h3>
-        <p>• Click anywhere to add text</p>
-        <p>• Drag text to move it</p>
-        <p>• Hover to delete (❌ button)</p>
-        <p>• Change rooms to create private spaces</p>
-    </div>
-
-    <div id="user-count">
-        <span class="online-dot"></span>
-        <span id="online-users">1</span> online
+    <!-- Connection Status -->
+    <div id="connectionStatus" class="fixed bottom-4 left-4 px-3 py-2 rounded-full text-sm font-medium bg-yellow-100 text-yellow-800 hidden">
+        Connecting...
     </div>
 
     <script>
-        // Initialize Gun with public relay servers
-        const gun = Gun({
-            peers: [
-                'https://gun-manhattan.herokuapp.com/gun',
-                'https://gun-us.herokuapp.com/gun'
-            ]
-        });
+        // Firebase Configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyDZU9rKSafffzvIkrrKYSUb7wcWQpltrLg",
+            authDomain: "text-5c1ba.firebaseapp.com",
+            databaseURL: "https://text-5c1ba-default-rtdb.firebaseio.com",
+            projectId: "text-5c1ba",
+            storageBucket: "text-5c1ba.firebasestorage.app",
+            messagingSenderId: "674990020627",
+            appId: "1:674990020627:web:54eef8c27b849a420307e6",
+            measurementId: "G-T397KRL4L1"
+        };
 
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+        const textsRef = database.ref('texts');
+        const presenceRef = database.ref('presence');
+        
         // Generate unique user ID
-        const userId = 'user_' + Math.random().toString(36).substr(2, 9);
-        const userColor = '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6, '0');
-        let currentRoom = 'global';
-
-        // State
+        const userId = localStorage.getItem('textspace-userId') || ('user-' + Math.random().toString(36).substr(2, 9));
+        localStorage.setItem('textspace-userId', userId);
+        
         let clickX = 0, clickY = 0;
-        let isBold = false;
-        let isItalic = false;
-        let textItems = {};
-        let cursors = {};
-
-        // DOM Elements
-        const canvas = document.getElementById('canvas');
-        const modal = document.getElementById('text-input-modal');
-        const textInput = document.getElementById('text-input');
-
-        // Get Gun references
-        function getTextsRef() {
-            return gun.get('textworld_' + currentRoom).get('texts');
-        }
-
-        function getCursorsRef() {
-            return gun.get('textworld_' + currentRoom).get('cursors');
-        }
-
-        function getUsersRef() {
-            return gun.get('textworld_' + currentRoom).get('users');
-        }
-
-        // Room handling
-        function changeRoom() {
-            const newRoom = document.getElementById('room-input').value.trim() || 'global';
-            if (newRoom !== currentRoom) {
-                // Leave old room
-                getUsersRef().get(userId).put(null);
-                
-                // Clear current view
-                canvas.innerHTML = '';
-                textItems = {};
-                
-                // Join new room
-                currentRoom = newRoom;
-                document.getElementById('room-name').textContent = currentRoom;
-                
-                // Subscribe to new room
-                subscribeToRoom();
-            }
-        }
-
-        // Canvas click handler
-        canvas.addEventListener('click', (e) => {
-            if (e.target === canvas) {
-                clickX = e.clientX;
-                clickY = e.clientY;
-                modal.style.display = 'block';
-                textInput.value = '';
-                textInput.focus();
+        let selectedSize = 'md';
+        let selectedStyle = 'normal';
+        let selectedColor = '#000000';
+        let localTexts = {};
+        
+        // Size mappings
+        const sizeClasses = {
+            sm: 'text-sm',
+            md: 'text-lg',
+            lg: 'text-2xl'
+        };
+        
+        // Connection status
+        const connectedRef = database.ref('.info/connected');
+        connectedRef.on('value', (snap) => {
+            const statusEl = document.getElementById('connectionStatus');
+            if (snap.val() === true) {
+                statusEl.classList.add('hidden');
+                updatePresence();
+            } else {
+                statusEl.classList.remove('hidden');
             }
         });
-
+        
+        // Update presence
+        function updatePresence() {
+            const userPresenceRef = presenceRef.child(userId);
+            userPresenceRef.set({
+                online: true,
+                timestamp: firebase.database.ServerValue.TIMESTAMP
+            });
+            
+            // Remove presence on disconnect
+            userPresenceRef.onDisconnect().remove();
+        }
+        
+        // Count online users
+        function countOnlineUsers() {
+            presenceRef.once('value', (snapshot) => {
+                let count = 0;
+                const now = Date.now();
+                snapshot.forEach((child) => {
+                    const data = child.val();
+                    if (data && data.online) {
+                        count++;
+                    }
+                });
+                document.getElementById('userCount').textContent = Math.max(1, count);
+            });
+        }
+        
+        setInterval(countOnlineUsers, 5000);
+        countOnlineUsers();
+        
+        // Handle canvas click
+        function handleCanvasClick(e) {
+            if (e.target.id !== 'canvas') return;
+            
+            clickX = e.clientX;
+            clickY = e.clientY;
+            
+            document.getElementById('inputModal').classList.remove('hidden');
+            document.getElementById('inputModal').classList.add('flex');
+            document.getElementById('textInput').focus();
+        }
+        
+        // Close modal
+        function closeModal() {
+            document.getElementById('inputModal').classList.add('hidden');
+            document.getElementById('inputModal').classList.remove('flex');
+            document.getElementById('textInput').value = '';
+        }
+        
+        // Set color
+        function setColor(color) {
+            selectedColor = color;
+            document.querySelectorAll('.color-option').forEach(opt => {
+                if (opt.dataset.color === color) {
+                    opt.classList.add('selected');
+                } else {
+                    opt.classList.remove('selected');
+                }
+            });
+        }
+        
+        // Set size
+        function setSize(size) {
+            selectedSize = size;
+            document.querySelectorAll('.size-btn').forEach(btn => {
+                if (btn.dataset.size === size) {
+                    btn.classList.add('bg-black', 'text-white');
+                    btn.classList.remove('bg-black/5');
+                } else {
+                    btn.classList.remove('bg-black', 'text-white');
+                    btn.classList.add('bg-black/5');
+                }
+            });
+        }
+        
+        // Set style
+        function setStyle(style) {
+            selectedStyle = style;
+            document.querySelectorAll('.style-btn').forEach(btn => {
+                if (btn.dataset.style === style) {
+                    btn.classList.add('bg-black', 'text-white');
+                    btn.classList.remove('bg-black/5');
+                } else {
+                    btn.classList.remove('bg-black', 'text-white');
+                    btn.classList.add('bg-black/5');
+                }
+            });
+        }
+        
         // Submit text
         function submitText() {
-            const text = textInput.value.trim();
-            if (text) {
-                const textId = 'txt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
-                const textData = {
-                    id: textId,
-                    text: text,
-                    x: clickX,
-                    y: clickY,
-                    color: document.getElementById('text-color').value,
-                    size: document.getElementById('text-size').value,
-                    font: document.getElementById('font-family').value,
-                    bold: isBold,
-                    italic: isItalic,
-                    userId: userId,
-                    timestamp: Date.now()
-                };
-                
-                getTextsRef().get(textId).put(textData);
-            }
-            modal.style.display = 'none';
+            const text = document.getElementById('textInput').value.trim();
+            if (!text) return;
+            
+            const id = 'text-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5);
+            const textData = {
+                id,
+                text,
+                x: clickX,
+                y: clickY,
+                size: selectedSize,
+                style: selectedStyle,
+                color: selectedColor,
+                userId,
+                timestamp: firebase.database.ServerValue.TIMESTAMP
+            };
+            
+            textsRef.child(id).set(textData);
+            closeModal();
         }
-
-        // Enter key handler
-        textInput.addEventListener('keypress', (e) => {
-            if (e.key === 'Enter') submitText();
-        });
-
-        // Close modal on escape
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') modal.style.display = 'none';
-        });
-
-        // Toggle bold
-        function toggleBold() {
-            isBold = !isBold;
-            document.getElementById('bold-btn').classList.toggle('active', isBold);
-        }
-
-        // Toggle italic
-        function toggleItalic() {
-            isItalic = !isItalic;
-            document.getElementById('italic-btn').classList.toggle('active', isItalic);
-        }
-
-        // Create text element
-        function createTextElement(data) {
+        
+        // Render text element
+        function renderText(data) {
             if (!data || !data.id || !data.text) return;
             
-            // Remove existing if present
-            if (textItems[data.id]) {
-                textItems[data.id].remove();
+            let el = document.getElementById(data.id);
+            const isOwner = data.userId === userId;
+            
+            if (!el) {
+                el = document.createElement('div');
+                el.id = data.id;
+                el.className = 'text-item';
+                document.getElementById('canvas').appendChild(el);
+                
+                // Make draggable if owned by current user
+                if (isOwner) {
+                    makeDraggable(el, data.id);
+                    
+                    // Double click to delete
+                    el.addEventListener('dblclick', (e) => {
+                        e.stopPropagation();
+                        textsRef.child(data.id).remove();
+                    });
+                } else {
+                    el.classList.add('other-user');
+                }
             }
             
-            const div = document.createElement('div');
-            div.className = 'text-item';
-            div.id = data.id;
-            div.style.left = data.x + 'px';
-            div.style.top = data.y + 'px';
-            div.style.color = data.color || '#ffffff';
-            div.style.fontSize = (data.size || 24) + 'px';
-            div.style.fontFamily = data.font || 'Arial';
-            div.style.fontWeight = data.bold ? 'bold' : 'normal';
-            div.style.fontStyle = data.italic ? 'italic' : 'normal';
-            div.style.background = 'rgba(0,0,0,0.3)';
-            div.textContent = data.text;
+            const styleClass = data.style === 'bold' ? 'font-bold' : data.style === 'italic' ? 'italic' : '';
+            const bgColor = data.color || '#000000';
             
-            // Delete button
-            const deleteBtn = document.createElement('button');
-            deleteBtn.className = 'delete-btn';
-            deleteBtn.textContent = '×';
-            deleteBtn.onclick = (e) => {
-                e.stopPropagation();
-                getTextsRef().get(data.id).put(null);
-            };
-            div.appendChild(deleteBtn);
+            // Determine text color based on background brightness
+            const isLight = isLightColor(bgColor);
+            const textColor = isLight ? '#000000' : '#ffffff';
             
-            // Dragging
+            el.className = `text-item ${sizeClasses[data.size] || 'text-lg'} ${styleClass} px-3 py-1.5 rounded-lg ${!isOwner ? 'other-user' : ''}`;
+            el.style.left = data.x + 'px';
+            el.style.top = data.y + 'px';
+            el.style.backgroundColor = bgColor;
+            el.style.color = textColor;
+            
+            if (isOwner) {
+                el.style.boxShadow = '0 2px 8px rgba(0,0,0,0.15)';
+            } else {
+                el.style.opacity = '0.85';
+            }
+            
+            el.textContent = data.text;
+            
+            localTexts[data.id] = data;
+        }
+        
+        // Check if color is light
+        function isLightColor(color) {
+            const hex = color.replace('#', '');
+            const r = parseInt(hex.substr(0, 2), 16);
+            const g = parseInt(hex.substr(2, 2), 16);
+            const b = parseInt(hex.substr(4, 2), 16);
+            const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+            return brightness > 155;
+        }
+        
+        // Make element draggable
+        function makeDraggable(el, id) {
             let isDragging = false;
-            let startX, startY;
+            let startX, startY, origX, origY;
             
-            div.addEventListener('mousedown', (e) => {
-                if (e.target === deleteBtn) return;
+            el.addEventListener('mousedown', (e) => {
                 isDragging = true;
-                startX = e.clientX - div.offsetLeft;
-                startY = e.clientY - div.offsetTop;
-                div.style.zIndex = 100;
+                el.classList.add('dragging');
+                startX = e.clientX;
+                startY = e.clientY;
+                origX = parseInt(el.style.left);
+                origY = parseInt(el.style.top);
+                e.preventDefault();
             });
             
             document.addEventListener('mousemove', (e) => {
                 if (!isDragging) return;
-                const newX = e.clientX - startX;
-                const newY = e.clientY - startY;
-                div.style.left = newX + 'px';
-                div.style.top = newY + 'px';
+                
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                
+                el.style.left = (origX + dx) + 'px';
+                el.style.top = (origY + dy) + 'px';
             });
             
             document.addEventListener('mouseup', () => {
-                if (isDragging) {
-                    isDragging = false;
-                    div.style.zIndex = 1;
-                    // Update position in database
-                    getTextsRef().get(data.id).get('x').put(parseInt(div.style.left));
-                    getTextsRef().get(data.id).get('y').put(parseInt(div.style.top));
-                }
-            });
-            
-            canvas.appendChild(div);
-            textItems[data.id] = div;
-        }
-
-        // Track cursor movement
-        document.addEventListener('mousemove', (e) => {
-            getCursorsRef().get(userId).put({
-                x: e.clientX,
-                y: e.clientY,
-                color: userColor,
-                name: userId.substr(5, 5),
-                timestamp: Date.now()
-            });
-        });
-
-        // Create cursor element
-        function createCursor(id, data) {
-            if (id === userId || !data) return;
-            
-            let cursor = cursors[id];
-            if (!cursor) {
-                cursor = document.createElement('div');
-                cursor.className = 'cursor';
-                cursor.innerHTML = `
-                    <div class="cursor-pointer" style="border-color: ${data.color}"></div>
-                    <div class="cursor-name" style="background: ${data.color}">${data.name}</div>
-                `;
-                canvas.appendChild(cursor);
-                cursors[id] = cursor;
-            }
-            
-            cursor.style.left = data.x + 'px';
-            cursor.style.top = data.y + 'px';
-        }
-
-        // Clear all texts
-        function clearAll() {
-            if (confirm('Clear all texts in this room?')) {
-                Object.keys(textItems).forEach(id => {
-                    getTextsRef().get(id).put(null);
-                });
-            }
-        }
-
-        // Subscribe to room data
-        function subscribeToRoom() {
-            // Subscribe to texts
-            getTextsRef().map().on((data, id) => {
-                if (data === null) {
-                    // Text was deleted
-                    if (textItems[id]) {
-                        textItems[id].remove();
-                        delete textItems[id];
-                    }
-                } else if (data && data.text) {
-                    createTextElement({...data, id: id});
-                }
-            });
-            
-            // Subscribe to cursors
-            getCursorsRef().map().on((data, id) => {
-                if (data && Date.now() - data.timestamp < 30000) {
-                    createCursor(id, data);
-                } else if (cursors[id]) {
-                    cursors[id].remove();
-                    delete cursors[id];
-                }
-            });
-            
-            // Register user presence
-            getUsersRef().get(userId).put({
-                online: true,
-                color: userColor,
-                timestamp: Date.now()
-            });
-            
-            // Count online users
-            let userCount = 0;
-            getUsersRef().map().on((data) => {
-                if (data && data.online && Date.now() - data.timestamp < 60000) {
-                    userCount++;
-                }
-            });
-            
-            setInterval(() => {
-                // Update presence
-                getUsersRef().get(userId).put({
-                    online: true,
-                    color: userColor,
-                    timestamp: Date.now()
-                });
+                if (!isDragging) return;
+                isDragging = false;
+                el.classList.remove('dragging');
                 
-                // Recount users
-                userCount = 0;
-                getUsersRef().map().once((data) => {
-                    if (data && data.online && Date.now() - data.timestamp < 60000) {
-                        userCount++;
-                    }
-                });
-                document.getElementById('online-users').textContent = Math.max(1, userCount);
+                // Update position in database
+                const newX = parseInt(el.style.left);
+                const newY = parseInt(el.style.top);
                 
-                // Clean old cursors
-                Object.keys(cursors).forEach(id => {
-                    getCursorsRef().get(id).once((data) => {
-                        if (!data || Date.now() - data.timestamp > 30000) {
-                            if (cursors[id]) {
-                                cursors[id].remove();
-                                delete cursors[id];
-                            }
-                        }
+                if (localTexts[id]) {
+                    textsRef.child(id).update({
+                        x: newX,
+                        y: newY
                     });
-                });
-            }, 5000);
+                }
+            });
+            
+            // Touch support
+            el.addEventListener('touchstart', (e) => {
+                const touch = e.touches[0];
+                isDragging = true;
+                el.classList.add('dragging');
+                startX = touch.clientX;
+                startY = touch.clientY;
+                origX = parseInt(el.style.left);
+                origY = parseInt(el.style.top);
+                e.preventDefault();
+            });
+            
+            document.addEventListener('touchmove', (e) => {
+                if (!isDragging) return;
+                const touch = e.touches[0];
+                
+                const dx = touch.clientX - startX;
+                const dy = touch.clientY - startY;
+                
+                el.style.left = (origX + dx) + 'px';
+                el.style.top = (origY + dy) + 'px';
+            });
+            
+            document.addEventListener('touchend', () => {
+                if (!isDragging) return;
+                isDragging = false;
+                el.classList.remove('dragging');
+                
+                const newX = parseInt(el.style.left);
+                const newY = parseInt(el.style.top);
+                
+                if (localTexts[id]) {
+                    textsRef.child(id).update({
+                        x: newX,
+                        y: newY
+                    });
+                }
+            });
         }
-
-        // Initialize
-        subscribeToRoom();
-
-        // Cleanup on page unload
-        window.addEventListener('beforeunload', () => {
-            getUsersRef().get(userId).put(null);
-            getCursorsRef().get(userId).put(null);
+        
+        // Listen for text additions and changes
+        textsRef.on('child_added', (snapshot) => {
+            const data = snapshot.val();
+            renderText(data);
+        });
+        
+        textsRef.on('child_changed', (snapshot) => {
+            const data = snapshot.val();
+            renderText(data);
+        });
+        
+        textsRef.on('child_removed', (snapshot) => {
+            const id = snapshot.key;
+            const el = document.getElementById(id);
+            if (el) el.remove();
+            delete localTexts[id];
+        });
+        
+        // Clear my texts
+        function clearMyTexts() {
+            Object.values(localTexts).forEach(data => {
+                if (data.userId === userId) {
+                    textsRef.child(data.id).remove();
+                }
+            });
+        }
+        
+        // Help modal
+        function openHelp() {
+            document.getElementById('helpModal').classList.remove('hidden');
+            document.getElementById('helpModal').classList.add('flex');
+        }
+        
+        function closeHelp() {
+            document.getElementById('helpModal').classList.add('hidden');
+            document.getElementById('helpModal').classList.remove('flex');
+        }
+        
+        // Keyboard shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeModal();
+                closeHelp();
+            }
+            if (e.key === 'Enter' && !e.shiftKey && document.getElementById('inputModal').classList.contains('flex')) {
+                e.preventDefault();
+                submitText();
+            }
+        });
+        
+        // Click outside modal to close
+        document.getElementById('inputModal').addEventListener('click', (e) => {
+            if (e.target.id === 'inputModal') closeModal();
+        });
+        
+        document.getElementById('helpModal').addEventListener('click', (e) => {
+            if (e.target.id === 'helpModal') closeHelp();
         });
     </script>
 </body>
