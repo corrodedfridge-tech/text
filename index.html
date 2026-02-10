@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multiplayer Text World</title>
+    <script src="https://cdn.jsdelivr.net/npm/gun/gun.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+            height: 100vh;
+        }
+
+        #toolbar {
+            position: fixed;
+            top: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            padding: 15px 25px;
+            border-radius: 20px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            z-index: 1000;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        .tool-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .tool-group label {
+            color: #fff;
+            font-size: 12px;
+            opacity: 0.7;
+        }
+
+        input[type="color"] {
+            width: 40px;
+            height: 40px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            background: none;
+        }
+
+        input[type="range"] {
+            width: 80px;
+            accent-color: #6c63ff;
+        }
+
+        select, button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.15);
+            color: white;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.3s;
+        }
+
+        select:hover, button:hover {
+            background: rgba(255, 255, 255, 0.25);
+        }
+
+        button.active {
+            background: #6c63ff;
+        }
+
+        #canvas {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            cursor: crosshair;
+        }
+
+        .text-item {
+            position: absolute;
+            cursor: move;
+            padding: 5px 10px;
+            border-radius: 5px;
+            transition: transform 0.1s;
+            user-select: none;
+            max-width: 300px;
+            word-wrap: break-word;
+        }
+
+        .text-item:hover {
+            transform: scale(1.05);
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .text-item .delete-btn {
+            position: absolute;
+            top: -10px;
+            right: -10px;
+            width: 24px;
+            height: 24px;
+            background: #ff4757;
+            border: none;
+            border-radius: 50%;
+            color: white;
+            cursor: pointer;
+            display: none;
+            font-size: 14px;
+            line-height: 24px;
+            text-align: center;
+        }
+
+        .text-item:hover .delete-btn {
+            display: block;
+        }
+
+        .cursor {
+            position: absolute;
+            pointer-events: none;
+            z-index: 999;
+            transition: all 0.1s ease-out;
+        }
+
+        .cursor-pointer {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            border: 3px solid;
+        }
+
+        .cursor-name {
+            margin-left: 25px;
+            margin-top: -5px;
+            padding: 3px 8px;
+            border-radius: 10px;
+            font-size: 11px;
+            color: white;
+            white-space: nowrap;
+        }
+
+        #text-input-modal {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(30, 30, 60, 0.95);
+            backdrop-filter: blur(20px);
+            padding: 30px;
+            border-radius: 20px;
+            z-index: 2000;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+        }
+
+        #text-input-modal input {
+            width: 300px;
+            padding: 15px;
+            border: 2px solid rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            font-size: 16px;
+            outline: none;
+        }
+
+        #text-input-modal input:focus {
+            border-color: #6c63ff;
+        }
+
+        #text-input-modal button {
+            margin-top: 15px;
+            width: 100%;
+            padding: 12px;
+            background: #6c63ff;
+        }
+
+        #user-count {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            padding: 15px 20px;
+            border-radius: 15px;
+            color: white;
+            font-size: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        #instructions {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            padding: 15px 20px;
+            border-radius: 15px;
+            color: white;
+            font-size: 13px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            max-width: 250px;
+        }
+
+        #instructions h3 {
+            margin-bottom: 10px;
+            color: #6c63ff;
+        }
+
+        .online-dot {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background: #2ecc71;
+            border-radius: 50%;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        #room-info {
+            position: fixed;
+            top: 90px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(108, 99, 255, 0.3);
+            padding: 8px 20px;
+            border-radius: 20px;
+            color: white;
+            font-size: 12px;
+            z-index: 1000;
+        }
+    </style>
+</head>
+<body>
+    <div id="toolbar">
+        <div class="tool-group">
+            <label>Color</label>
+            <input type="color" id="text-color" value="#ffffff">
+        </div>
+        <div class="tool-group">
+            <label>Size</label>
+            <input type="range" id="text-size" min="12" max="72" value="24">
+        </div>
+        <div class="tool-group">
+            <select id="font-family">
+                <option value="Arial">Arial</option>
+                <option value="Georgia">Georgia</option>
+                <option value="Courier New">Courier</option>
+                <option value="Comic Sans MS">Comic Sans</option>
+                <option value="Impact">Impact</option>
+                <option value="Verdana">Verdana</option>
+            </select>
+        </div>
+        <button id="bold-btn" onclick="toggleBold()">B</button>
+        <button id="italic-btn" onclick="toggleItalic()"><i>I</i></button>
+        <button onclick="clearAll()">🗑️ Clear All</button>
+    </div>
+
+    <div id="room-info">
+        Room: <span id="room-name">global</span> | 
+        <input type="text" id="room-input" placeholder="Enter room name" style="width: 100px; padding: 3px 8px; border-radius: 5px; border: none; font-size: 11px;">
+        <button onclick="changeRoom()" style="padding: 3px 10px; font-size: 11px;">Join</button>
+    </div>
+
+    <div id="canvas"></div>
+
+    <div id="text-input-modal">
+        <input type="text" id="text-input" placeholder="Enter your text..." maxlength="200">
+        <button onclick="submitText()">Add Text ✨</button>
+    </div>
+
+    <div id="instructions">
+        <h3>📝 How to Use</h3>
+        <p>• Click anywhere to add text</p>
+        <p>• Drag text to move it</p>
+        <p>• Hover to delete (❌ button)</p>
+        <p>• Change rooms to create private spaces</p>
+    </div>
+
+    <div id="user-count">
+        <span class="online-dot"></span>
+        <span id="online-users">1</span> online
+    </div>
+
+    <script>
+        // Initialize Gun with public relay servers
+        const gun = Gun({
+            peers: [
+                'https://gun-manhattan.herokuapp.com/gun',
+                'https://gun-us.herokuapp.com/gun'
+            ]
+        });
+
+        // Generate unique user ID
+        const userId = 'user_' + Math.random().toString(36).substr(2, 9);
+        const userColor = '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6, '0');
+        let currentRoom = 'global';
+
+        // State
+        let clickX = 0, clickY = 0;
+        let isBold = false;
+        let isItalic = false;
+        let textItems = {};
+        let cursors = {};
+
+        // DOM Elements
+        const canvas = document.getElementById('canvas');
+        const modal = document.getElementById('text-input-modal');
+        const textInput = document.getElementById('text-input');
+
+        // Get Gun references
+        function getTextsRef() {
+            return gun.get('textworld_' + currentRoom).get('texts');
+        }
+
+        function getCursorsRef() {
+            return gun.get('textworld_' + currentRoom).get('cursors');
+        }
+
+        function getUsersRef() {
+            return gun.get('textworld_' + currentRoom).get('users');
+        }
+
+        // Room handling
+        function changeRoom() {
+            const newRoom = document.getElementById('room-input').value.trim() || 'global';
+            if (newRoom !== currentRoom) {
+                // Leave old room
+                getUsersRef().get(userId).put(null);
+                
+                // Clear current view
+                canvas.innerHTML = '';
+                textItems = {};
+                
+                // Join new room
+                currentRoom = newRoom;
+                document.getElementById('room-name').textContent = currentRoom;
+                
+                // Subscribe to new room
+                subscribeToRoom();
+            }
+        }
+
+        // Canvas click handler
+        canvas.addEventListener('click', (e) => {
+            if (e.target === canvas) {
+                clickX = e.clientX;
+                clickY = e.clientY;
+                modal.style.display = 'block';
+                textInput.value = '';
+                textInput.focus();
+            }
+        });
+
+        // Submit text
+        function submitText() {
+            const text = textInput.value.trim();
+            if (text) {
+                const textId = 'txt_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+                const textData = {
+                    id: textId,
+                    text: text,
+                    x: clickX,
+                    y: clickY,
+                    color: document.getElementById('text-color').value,
+                    size: document.getElementById('text-size').value,
+                    font: document.getElementById('font-family').value,
+                    bold: isBold,
+                    italic: isItalic,
+                    userId: userId,
+                    timestamp: Date.now()
+                };
+                
+                getTextsRef().get(textId).put(textData);
+            }
+            modal.style.display = 'none';
+        }
+
+        // Enter key handler
+        textInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') submitText();
+        });
+
+        // Close modal on escape
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') modal.style.display = 'none';
+        });
+
+        // Toggle bold
+        function toggleBold() {
+            isBold = !isBold;
+            document.getElementById('bold-btn').classList.toggle('active', isBold);
+        }
+
+        // Toggle italic
+        function toggleItalic() {
+            isItalic = !isItalic;
+            document.getElementById('italic-btn').classList.toggle('active', isItalic);
+        }
+
+        // Create text element
+        function createTextElement(data) {
+            if (!data || !data.id || !data.text) return;
+            
+            // Remove existing if present
+            if (textItems[data.id]) {
+                textItems[data.id].remove();
+            }
+            
+            const div = document.createElement('div');
+            div.className = 'text-item';
+            div.id = data.id;
+            div.style.left = data.x + 'px';
+            div.style.top = data.y + 'px';
+            div.style.color = data.color || '#ffffff';
+            div.style.fontSize = (data.size || 24) + 'px';
+            div.style.fontFamily = data.font || 'Arial';
+            div.style.fontWeight = data.bold ? 'bold' : 'normal';
+            div.style.fontStyle = data.italic ? 'italic' : 'normal';
+            div.style.background = 'rgba(0,0,0,0.3)';
+            div.textContent = data.text;
+            
+            // Delete button
+            const deleteBtn = document.createElement('button');
+            deleteBtn.className = 'delete-btn';
+            deleteBtn.textContent = '×';
+            deleteBtn.onclick = (e) => {
+                e.stopPropagation();
+                getTextsRef().get(data.id).put(null);
+            };
+            div.appendChild(deleteBtn);
+            
+            // Dragging
+            let isDragging = false;
+            let startX, startY;
+            
+            div.addEventListener('mousedown', (e) => {
+                if (e.target === deleteBtn) return;
+                isDragging = true;
+                startX = e.clientX - div.offsetLeft;
+                startY = e.clientY - div.offsetTop;
+                div.style.zIndex = 100;
+            });
+            
+            document.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                const newX = e.clientX - startX;
+                const newY = e.clientY - startY;
+                div.style.left = newX + 'px';
+                div.style.top = newY + 'px';
+            });
+            
+            document.addEventListener('mouseup', () => {
+                if (isDragging) {
+                    isDragging = false;
+                    div.style.zIndex = 1;
+                    // Update position in database
+                    getTextsRef().get(data.id).get('x').put(parseInt(div.style.left));
+                    getTextsRef().get(data.id).get('y').put(parseInt(div.style.top));
+                }
+            });
+            
+            canvas.appendChild(div);
+            textItems[data.id] = div;
+        }
+
+        // Track cursor movement
+        document.addEventListener('mousemove', (e) => {
+            getCursorsRef().get(userId).put({
+                x: e.clientX,
+                y: e.clientY,
+                color: userColor,
+                name: userId.substr(5, 5),
+                timestamp: Date.now()
+            });
+        });
+
+        // Create cursor element
+        function createCursor(id, data) {
+            if (id === userId || !data) return;
+            
+            let cursor = cursors[id];
+            if (!cursor) {
+                cursor = document.createElement('div');
+                cursor.className = 'cursor';
+                cursor.innerHTML = `
+                    <div class="cursor-pointer" style="border-color: ${data.color}"></div>
+                    <div class="cursor-name" style="background: ${data.color}">${data.name}</div>
+                `;
+                canvas.appendChild(cursor);
+                cursors[id] = cursor;
+            }
+            
+            cursor.style.left = data.x + 'px';
+            cursor.style.top = data.y + 'px';
+        }
+
+        // Clear all texts
+        function clearAll() {
+            if (confirm('Clear all texts in this room?')) {
+                Object.keys(textItems).forEach(id => {
+                    getTextsRef().get(id).put(null);
+                });
+            }
+        }
+
+        // Subscribe to room data
+        function subscribeToRoom() {
+            // Subscribe to texts
+            getTextsRef().map().on((data, id) => {
+                if (data === null) {
+                    // Text was deleted
+                    if (textItems[id]) {
+                        textItems[id].remove();
+                        delete textItems[id];
+                    }
+                } else if (data && data.text) {
+                    createTextElement({...data, id: id});
+                }
+            });
+            
+            // Subscribe to cursors
+            getCursorsRef().map().on((data, id) => {
+                if (data && Date.now() - data.timestamp < 30000) {
+                    createCursor(id, data);
+                } else if (cursors[id]) {
+                    cursors[id].remove();
+                    delete cursors[id];
+                }
+            });
+            
+            // Register user presence
+            getUsersRef().get(userId).put({
+                online: true,
+                color: userColor,
+                timestamp: Date.now()
+            });
+            
+            // Count online users
+            let userCount = 0;
+            getUsersRef().map().on((data) => {
+                if (data && data.online && Date.now() - data.timestamp < 60000) {
+                    userCount++;
+                }
+            });
+            
+            setInterval(() => {
+                // Update presence
+                getUsersRef().get(userId).put({
+                    online: true,
+                    color: userColor,
+                    timestamp: Date.now()
+                });
+                
+                // Recount users
+                userCount = 0;
+                getUsersRef().map().once((data) => {
+                    if (data && data.online && Date.now() - data.timestamp < 60000) {
+                        userCount++;
+                    }
+                });
+                document.getElementById('online-users').textContent = Math.max(1, userCount);
+                
+                // Clean old cursors
+                Object.keys(cursors).forEach(id => {
+                    getCursorsRef().get(id).once((data) => {
+                        if (!data || Date.now() - data.timestamp > 30000) {
+                            if (cursors[id]) {
+                                cursors[id].remove();
+                                delete cursors[id];
+                            }
+                        }
+                    });
+                });
+            }, 5000);
+        }
+
+        // Initialize
+        subscribeToRoom();
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            getUsersRef().get(userId).put(null);
+            getCursorsRef().get(userId).put(null);
+        });
+    </script>
+</body>
+</html>
